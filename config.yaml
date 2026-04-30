@@ -1,0 +1,78 @@
+# ==================== 数据配置 ====================
+data:
+  db_path: "data/kline.duckdb"
+  stock_data_db: "data/stock_data.db"  # 新数据源：5年后复权行情 + 股票信息
+  ingest_since: "2025-04-01"          # 1年数据
+  baostock_workers: 4                  # 并发拉取进程数(降低以减少BaoStock断连)
+  retry: 3
+
+# ==================== 选股池 ====================
+universe:
+  min_listed_days: 60                  # 次新股排除阈值
+  exclude_st: true
+
+# ==================== 波动率门槛（重构版）====================
+# 目标：筛出「曾剧烈波动、近期BB带宽收窄整理」的股票
+volatility:
+  amp30_min: 0.15                      # 30日最大振幅 ≥ 15%
+  atr_pct_ratio: 1.2                   # 近5日ATR%最大值 > 90日均值×1.2（活跃度）
+  bb_width_quantile: 0.65              # 保留兼容旧接口，实际逻辑已改为BB收窄检测
+  lookback: 90                         # 历史回溯长度
+  min_close: 3.0                       # 收盘价 ≥ 3元
+  min_avg_amount: 50000000             # 5日均成交额 ≥ 5000万
+
+# ==================== 打分体系（重构版，满分15分）====================
+# 5维度：BOLL + RSI + KDJ + 量价 + 蜡烛，每维度0-3分
+# 必要条件：BOLL≥1（触及下轨）+ 量价≥1 或 蜡烛≥2
+# 总分 ≥ 10 入选
+scoring:
+  threshold: 9                         # 总分 ≥ 9（满分15）
+  require_all_dimensions: true         # 保留兼容接口
+  require_rsi_divergence: false        # RSI底背离为加分项，非硬性要求（得分已体现）
+  rsi_long_oversold: 40                # RSI6 < 40 视为超卖
+
+# ==================== 指标参数(用户指定) ====================
+indicators:
+  rsi_periods: [6, 12, 24]             # 短=6 / 中=12 / 长=24，评分用 6+12 双周期
+  kdj_period: 9
+  kdj_smooth: 3
+  boll_period: 14
+  boll_std: 2
+  atr_period: 14
+
+# ==================== 选股输出 ====================
+pick:
+  top_n: 50                            # 最多输出只数
+  output_dir: "output"
+
+# ==================== 回测配置 ====================
+backtest:
+  start_date: "2021-01-04"
+  end_date: "2026-04-25"
+  out_of_sample_start: "2025-04-01"
+  out_of_sample_end: "2025-06-30"
+  top_n: 20                            # 每期选股数
+  hold_periods: [5, 10, 20]           # 持有期(交易日)
+  benchmark: "sh.000300"              # 沪深300
+  # 达标门槛
+  pass_criteria:
+    hold10_excess_win_rate: 0.55       # 10日超额胜率
+    hold10_excess_return_mean: 0.015   # 10日平均超额收益
+    hold20_return_mean: 0.03           # 20日平均收益
+    hold20_max_loss: -0.25             # 20日最大单笔亏损
+    any_win_rate: 0.50                 # 任一持有期总胜率
+
+# ==================== 妙想 API ====================
+miao:
+  api_key: ""   # 留空则自动从环境变量 MX_APIKEY 读取
+  # 使用方式：
+  #   python run.py miao-data   --query "贵州茅台近一年收盘价"
+  #   python run.py miao-search --query "宁德时代最新研报"
+  #   python run.py miao-xuangu --query "今日A股主板涨幅大于5%"
+
+# ==================== 调参网格 ====================
+tuner:
+  amp30_candidates: [0.12, 0.15, 0.20]
+  score_threshold_candidates: [5, 6, 7]
+  atr_pct_ratio_candidates: [1.2, 1.5, 2.0]
+  bb_width_quantile_candidates: [0.6, 0.7, 0.8]
