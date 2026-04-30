@@ -159,12 +159,7 @@ def cmd_backtest(cfg: dict, auto_tune: bool = False):
 
     conn.close()
 
-    vol_cfg = {"amp30_min": cfg["volatility"]["amp30_min"],
-               "atr_pct_ratio": cfg["volatility"]["atr_pct_ratio"],
-               "bb_width_quantile": cfg["volatility"]["bb_width_quantile"],
-               "lookback": cfg["volatility"].get("lookback", 90),
-               "min_close": cfg["volatility"].get("min_close", 3.0),
-               "min_avg_amount": cfg["volatility"].get("min_avg_amount", 5e7)}
+    vol_cfg = _build_vol_cfg(cfg)
     score_cfg = {"threshold": cfg["scoring"]["threshold"],
                  "require_all_dimensions": cfg["scoring"].get("require_all_dimensions", True),
                  "require_rsi_divergence": cfg["scoring"].get("require_rsi_divergence", True),
@@ -288,12 +283,7 @@ def cmd_pick(cfg: dict, pick_date: Optional[str] = None, top_n: Optional[int] = 
         print("No data in stock_data.db. Please check the database.")
         return
 
-    vol_cfg = {"amp30_min": cfg["volatility"]["amp30_min"],
-               "atr_pct_ratio": cfg["volatility"]["atr_pct_ratio"],
-               "bb_width_quantile": cfg["volatility"]["bb_width_quantile"],
-               "lookback": cfg["volatility"].get("lookback", 90),
-               "min_close": cfg["volatility"].get("min_close", 3.0),
-               "min_avg_amount": cfg["volatility"].get("min_avg_amount", 5e7)}
+    vol_cfg = _build_vol_cfg(cfg)
     score_cfg = cfg["scoring"]
 
     print(f"Computing indicators for {all_kline['code'].nunique()} stocks ...")
@@ -379,14 +369,7 @@ def cmd_backtest_tp(cfg: dict):
                                       start_date=hist_start, end_date=end)
     print(f"  共 {len(all_kline)} 行，{all_kline['code'].nunique()} 只股票")
 
-    vol_cfg = {
-        "amp30_min":         cfg["volatility"]["amp30_min"],
-        "atr_pct_ratio":     cfg["volatility"]["atr_pct_ratio"],
-        "bb_width_quantile": cfg["volatility"].get("bb_width_quantile", 0.65),
-        "lookback":          cfg["volatility"].get("lookback", 90),
-        "min_close":         cfg["volatility"].get("min_close", 3.0),
-        "min_avg_amount":    cfg["volatility"].get("min_avg_amount", 5e7),
-    }
+    vol_cfg = _build_vol_cfg(cfg)
     score_cfg = {
         "threshold":             cfg["scoring"]["threshold"],
         "require_all_dimensions": cfg["scoring"].get("require_all_dimensions", True),
@@ -453,14 +436,7 @@ def cmd_backtest_vbt(cfg: dict):
                                       start_date=hist_start, end_date=end)
     print(f"  共 {len(all_kline)} 行，{all_kline['code'].nunique()} 只股票")
 
-    vol_cfg = {
-        "amp30_min":         cfg["volatility"]["amp30_min"],
-        "atr_pct_ratio":     cfg["volatility"]["atr_pct_ratio"],
-        "bb_width_quantile": cfg["volatility"].get("bb_width_quantile", 0.65),
-        "lookback":          cfg["volatility"].get("lookback", 90),
-        "min_close":         cfg["volatility"].get("min_close", 3.0),
-        "min_avg_amount":    cfg["volatility"].get("min_avg_amount", 5e7),
-    }
+    vol_cfg = _build_vol_cfg(cfg)
     score_cfg = {
         "threshold":              cfg["scoring"]["threshold"],
         "require_all_dimensions": cfg["scoring"].get("require_all_dimensions", True),
@@ -612,6 +588,30 @@ def cmd_miao_xuangu(cfg: dict, condition: str):
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
     print(f"原始JSON: {json_path}")
+
+
+def _build_vol_cfg(cfg: dict) -> dict:
+    """从 config.yaml 的 volatility 节构建 passes_volatility 参数字典。"""
+    v = cfg["volatility"]
+    return {
+        # 基础门槛
+        "min_close":        v.get("min_close", 3.0),
+        "min_avg_amount":   v.get("min_avg_amount", 5e7),
+        # 第一段：历史曾大涨
+        "rally_lookback":   v.get("rally_lookback", 60),
+        "rally_min_pct":    v.get("rally_min_pct", 0.25),
+        "rally_vol_ratio":  v.get("rally_vol_ratio", 1.3),
+        "rally_min_days":   v.get("rally_min_days", 5),
+        # 第二段：缩量横盘
+        "consol_window":    v.get("consol_window", 30),
+        "range_max_pct":    v.get("range_max_pct", 0.12),
+        "drawdown_min":     v.get("drawdown_min", 0.40),
+        "drawdown_max":     v.get("drawdown_max", 0.80),
+        "vol_shrink_ratio": v.get("vol_shrink_ratio", 0.6),
+        "atr_shrink_ratio": v.get("atr_shrink_ratio", 0.75),
+        # 第三段：未急跌
+        "cum_5d_min":       v.get("cum_5d_min", -0.10),
+    }
 
 
 def _get_stock_meta(cfg: dict) -> dict:
